@@ -1,0 +1,72 @@
+# Prowlarr: keeps the list of indexers (search sites) and shares it with Radarr and Sonarr.
+# Web UI: https://prowlarr.taild5d1c4.ts.net (tailnet)   In-cluster: http://prowlarr.arr:9696
+# Settings live in /config on a small volume (made in the web UI, not in Git).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prowlarr-config
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prowlarr
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate            # one pod at a time: its database can't be shared
+  selector:
+    matchLabels:
+      app: prowlarr
+  template:
+    metadata:
+      labels:
+        app: prowlarr
+    spec:
+      containers:
+        - name: prowlarr
+          image: lscr.io/linuxserver/prowlarr:3.1.0.5799-ls170
+          env:
+            - { name: PUID, value: "1000" }
+            - { name: PGID, value: "1000" }
+            - { name: TZ, value: America/Denver }
+          ports:
+            - { name: http, containerPort: 9696 }
+          volumeMounts:
+            - { name: config, mountPath: /config }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 1Gi }
+      volumes:
+        - name: config
+          persistentVolumeClaim: { claimName: prowlarr-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prowlarr
+spec:
+  selector:
+    app: prowlarr
+  ports:
+    - { name: http, port: 9696, targetPort: 9696 }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: prowlarr
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: prowlarr
+      port:
+        number: 9696
+  tls:
+    - hosts:
+        - prowlarr

@@ -1,4 +1,4 @@
-# The download stack: qBittorrent behind Gluetun (Proton VPN), later Radarr, Sonarr, Prowlarr.
+# The download stack: qBittorrent behind Gluetun (Proton VPN), plus Prowlarr, Radarr and Sonarr.
 # Plain manifests from k8s/apps/arr. The VPN key is a hand-made Secret, not in Git.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
