@@ -38,6 +38,8 @@ spec:
         # 1) First run only: write a starting qBittorrent config.
         #    LocalHostAuth=false lets Gluetun (on localhost) set the forwarded port
         #    without a password. Downloads go to /data/downloads (= /srv/downloads).
+        #    CSRF + host header checks are off: behind the Tailscale proxy they
+        #    bounce every login back to the login page. (Tailnet-only, so that's OK.)
         - name: seed-config
           image: busybox:1.37
           command:
@@ -55,6 +57,8 @@ spec:
               [Preferences]
               WebUI\LocalHostAuth=false
               WebUI\Port=8080
+              WebUI\CSRFProtection=false
+              WebUI\HostHeaderValidation=false
               CONF
               sed -i 's/^ *//' "$f"
               chown -R 1000:1000 /config
