@@ -63,7 +63,7 @@ Status: ⏳ planned · 🚧 in progress · ✅ running · 🧪 experiment · �
 | [OpenSSH](https://www.openssh.com/) | Remote access to the server | 0 | ✅ |
 | [Tailscale](https://tailscale.com/) | Private VPN mesh, so I can reach the lab from anywhere | 0 | ✅ |
 | [KVM / libvirt](https://libvirt.org/) | Runs the VMs for Kubernetes the Hard Way | 1 | ✅ |
-| Wired Ethernet (USB adapter) | Moves gelkube off Wi-Fi so streaming and the cluster are steadier | 2 | ⏳ |
+| Wired Ethernet (USB adapter) | Moves gelkube off Wi-Fi so streaming and the cluster are steadier | 2 | ✅ |
 
 ### Kubernetes the Hard Way (learning cluster)
 | Tech | What it does here | Phase | Status |
@@ -143,6 +143,7 @@ Status: ⏳ planned · 🚧 in progress · ✅ running · 🧪 experiment · �
 | 07 | [Jellyfin media server, with hardware transcoding](docs/07-jellyfin.md) | ✅ Done |
 | 08 | [AdGuard Home: ad blocking for the whole network](docs/08-adguard-home.md) | ✅ Done |
 | 09 | [Tailscale operator: private HTTPS addresses for apps](docs/09-tailscale-operator.md) | ✅ Done |
+| 10 | [Moving gelkube to wired Ethernet](docs/10-wired-ethernet.md) | ✅ Done |
 
 **Study guides:** [Field Guide II](docs/guides/field-guide-2.html) covers 04–09 with an animated map, a break-it simulator, flashcards and a 20-question quiz (download the file and open it in a browser).
 | — | [KubeCon NA 2026 notes](docs/kubecon-2026-notes.md) | 📓 Reference |
