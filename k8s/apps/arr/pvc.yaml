@@ -1,0 +1,11 @@
+# qBittorrent's settings folder (/config). Small: just config files and the torrent list.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qbittorrent-config
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi

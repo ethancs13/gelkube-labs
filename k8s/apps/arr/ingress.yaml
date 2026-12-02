@@ -1,0 +1,15 @@
+# qBittorrent on the tailnet with HTTPS: https://qbittorrent.taild5d1c4.ts.net
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: qbittorrent
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: qbittorrent
+      port:
+        number: 8080
+  tls:
+    - hosts:
+        - qbittorrent

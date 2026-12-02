@@ -1,0 +1,11 @@
+# qBittorrent's Web UI inside the cluster: http://qbittorrent.arr:8080
+# (Radarr and Sonarr will use this name to send it downloads.)
+apiVersion: v1
+kind: Service
+metadata:
+  name: qbittorrent
+spec:
+  selector:
+    app: qbittorrent
+  ports:
+    - { name: http, port: 8080, targetPort: 8080 }

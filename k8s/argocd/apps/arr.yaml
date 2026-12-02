@@ -1,0 +1,22 @@
+# The download stack: qBittorrent behind Gluetun (Proton VPN), later Radarr, Sonarr, Prowlarr.
+# Plain manifests from k8s/apps/arr. The VPN key is a hand-made Secret, not in Git.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arr
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ethancs13/gelkube-labs.git
+    targetRevision: main
+    path: k8s/apps/arr
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arr
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

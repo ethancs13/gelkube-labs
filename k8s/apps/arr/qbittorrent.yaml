@@ -1,0 +1,131 @@
+# qBittorrent behind a VPN (Gluetun + Proton VPN WireGuard).
+#
+# One pod, two containers. Containers in a pod share ONE network, so whatever
+# Gluetun does to the network, qBittorrent gets too:
+#   - Gluetun opens the WireGuard tunnel and sends all internet traffic into it.
+#   - Gluetun's firewall blocks everything else. If the tunnel drops, qBittorrent
+#     has no way out at all (that's the "kill switch").
+#   - Gluetun asks Proton for a forwarded port and tells qBittorrent to use it.
+#
+# Gluetun is a "native sidecar" (an init container with restartPolicy: Always):
+# Kubernetes starts it first and waits until it's healthy (tunnel up) before it
+# starts qBittorrent. So qBittorrent never runs without the VPN.
+#
+# The WireGuard key is NOT in Git. It lives in a Secret made by hand on gelkube:
+#   kubectl -n arr create secret generic gluetun-wireguard --from-literal=WIREGUARD_PRIVATE_KEY=...
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qbittorrent
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate            # only one pod at a time: one VPN tunnel, one config folder
+  selector:
+    matchLabels:
+      app: qbittorrent
+  template:
+    metadata:
+      labels:
+        app: qbittorrent
+    spec:
+      # Use Gluetun's DNS (127.0.0.1, sent through the tunnel) instead of the
+      # cluster's DNS, so tracker lookups don't leak out to the ISP.
+      dnsPolicy: None
+      dnsConfig:
+        nameservers: ["127.0.0.1"]
+      initContainers:
+        # 1) First run only: write a starting qBittorrent config.
+        #    LocalHostAuth=false lets Gluetun (on localhost) set the forwarded port
+        #    without a password. Downloads go to /data/downloads (= /srv/downloads).
+        - name: seed-config
+          image: busybox:1.37
+          command:
+            - sh
+            - -c
+            - |
+              f=/config/qBittorrent/qBittorrent.conf
+              if [ -f "$f" ]; then echo "config exists, leaving it alone"; exit 0; fi
+              mkdir -p /config/qBittorrent
+              cat > "$f" <<'CONF'
+              [BitTorrent]
+              Session\DefaultSavePath=/data/downloads
+              Session\TempPathEnabled=true
+              Session\TempPath=/data/downloads/incomplete
+              [Preferences]
+              WebUI\LocalHostAuth=false
+              WebUI\Port=8080
+              CONF
+              sed -i 's/^ *//' "$f"
+              chown -R 1000:1000 /config
+              echo "wrote $f"
+          volumeMounts:
+            - { name: config, mountPath: /config }
+
+        # 2) Gluetun: the VPN + firewall. Runs for the whole life of the pod.
+        - name: gluetun
+          image: qmcgaw/gluetun:v3.41.3
+          restartPolicy: Always          # = native sidecar (keeps running, starts before qBittorrent)
+          securityContext:
+            capabilities:
+              add: ["NET_ADMIN"]         # allowed to change the pod's routes and firewall
+          env:
+            - { name: TZ, value: America/Denver }
+            - { name: VPN_SERVICE_PROVIDER, value: protonvpn }
+            - { name: VPN_TYPE, value: wireguard }
+            - name: WIREGUARD_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef: { name: gluetun-wireguard, key: WIREGUARD_PRIVATE_KEY }
+            - { name: SERVER_COUNTRIES, value: United States }
+            - { name: PORT_FORWARD_ONLY, value: "on" }      # only P2P servers (the ones that allow port forwarding)
+            - { name: VPN_PORT_FORWARDING, value: "on" }
+            # When Proton gives us a port, tell qBittorrent to listen on it, and only on the VPN interface.
+            - name: VPN_PORT_FORWARDING_UP_COMMAND
+              value: >-
+                /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data "json={\"listen_port\":{{PORT}},\"current_network_interface\":\"{{VPN_INTERFACE}}\",\"random_port\":false,\"upnp\":false}" http://127.0.0.1:8080/api/v2/app/setPreferences'
+            # When the port goes away, reset qBittorrent (works around a qBittorrent bug).
+            - name: VPN_PORT_FORWARDING_DOWN_COMMAND
+              value: >-
+                /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data "json={\"listen_port\":0,\"current_network_interface\":\"lo\"}" http://127.0.0.1:8080/api/v2/app/setPreferences'
+            # Firewall holes, both kept on the inside:
+            - { name: FIREWALL_INPUT_PORTS, value: "8080" }    # let the Web UI be reached from the cluster
+            - { name: FIREWALL_OUTBOUND_SUBNETS, value: "10.42.0.0/16,10.43.0.0/16,192.168.0.0/24" }  # pods, services, home LAN
+          lifecycle:
+            postStart:                   # clean up leftover routing rules after a restart ("file exists" error)
+              exec:
+                command: ["/bin/sh", "-c", "(ip rule del table 51820; ip -6 rule del table 51820) || true"]
+          startupProbe:                  # qBittorrent waits until this passes = tunnel is up
+            exec:
+              command: ["/gluetun-entrypoint", "healthcheck"]
+            periodSeconds: 5
+            failureThreshold: 60         # up to 5 minutes to connect
+          volumeMounts:
+            - { name: tun, mountPath: /dev/net/tun }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+
+      containers:
+        - name: qbittorrent
+          image: lscr.io/linuxserver/qbittorrent:5.1.4-r3-ls453
+          env:
+            - { name: PUID, value: "1000" }
+            - { name: PGID, value: "1000" }
+            - { name: TZ, value: America/Denver }
+            - { name: WEBUI_PORT, value: "8080" }
+          ports:
+            - { name: http, containerPort: 8080 }
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: data, mountPath: /data }   # /data/downloads and /data/media: same disk, so hardlinks work later
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 2Gi }
+
+      volumes:
+        - name: config
+          persistentVolumeClaim: { claimName: qbittorrent-config }
+        - name: data
+          hostPath: { path: /srv, type: Directory }
+        - name: tun
+          hostPath: { path: /dev/net/tun, type: CharDevice }
