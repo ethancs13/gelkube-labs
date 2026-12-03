@@ -1,0 +1,56 @@
+# Solver: our own FlareSolverr-compatible service. Prowlarr sends it a URL,
+# it opens the page in Camoufox (a modified Firefox), gets past Cloudflare's
+# challenge, and returns the page, cookies and user agent.
+# In-cluster: http://solver.arr:8191   No Ingress on purpose: it fetches any
+# URL it's given, so only pods inside the cluster should be able to reach it.
+# Image source: ~/solver on gelkube (server.py + Containerfile), built with Podman.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: solver
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: solver
+  template:
+    metadata:
+      labels:
+        app: solver
+    spec:
+      containers:
+        - name: solver
+          image: ghcr.io/ethancs13/solver:0.1.0
+          env:
+            - { name: TZ, value: America/Denver }
+          ports:
+            - { name: http, containerPort: 8191 }
+          # Is the server up and answering? Checked with the GET / endpoint.
+          readinessProbe:       # until this passes, the Service sends it no traffic
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          livenessProbe:        # if this keeps failing, Kubernetes restarts the container
+            httpGet: { path: /, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - { name: shm, mountPath: /dev/shm }
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+            limits: { memory: 2Gi }
+      volumes:
+        # Firefox needs more shared memory than the 64 MB containers get by
+        # default. medium: Memory keeps it in RAM (it counts toward the limit).
+        - name: shm
+          emptyDir: { medium: Memory, sizeLimit: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: solver
+spec:
+  selector:
+    app: solver
+  ports:
+    - { name: http, port: 8191, targetPort: 8191 }
