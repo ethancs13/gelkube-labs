@@ -3,7 +3,7 @@
 # challenge, and returns the page, cookies and user agent.
 # In-cluster: http://solver.arr:8191   No Ingress on purpose: it fetches any
 # URL it's given, so only pods inside the cluster should be able to reach it.
-# Image source: ~/solver on gelkube (server.py + Containerfile), built with Podman.
+# Image source: images/solver/ in this repo, built with Podman.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

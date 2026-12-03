@@ -1,0 +1,32 @@
+# Start from an official image that already has Python installed
+FROM python:3.14-slim
+
+# Make print() show up in logs immediately instead of being held back
+ENV PYTHONUNBUFFERED=1
+
+# Install the Python packages (pinned to the versions you tested), then the
+# Linux libraries Firefox needs, plus Xvfb for the hidden screen
+RUN pip install --no-cache-dir camoufox==0.5.9 aiohttp==3.14.5 \
+ && python -m playwright install-deps firefox \
+ && apt-get install -y --no-install-recommends xvfb \
+ && rm -rf /var/lib/apt/lists/*
+
+# Run as a normal user, not root
+RUN useradd --create-home solver
+
+# NEW: camoufox fetch saves the fingerprint model inside the fpgen package,
+# which root owns. Create that folder now and give it to the solver user.
+RUN mkdir -p /usr/local/lib/python3.14/site-packages/fpgen/data \
+ && chown solver:solver /usr/local/lib/python3.14/site-packages/fpgen/data
+
+USER solver
+WORKDIR /home/solver
+
+# Download the browser into the image (about 1.3 GB)
+RUN camoufox fetch
+
+# Your code goes in last
+COPY server.py .
+
+EXPOSE 8191
+CMD ["python", "server.py"]
